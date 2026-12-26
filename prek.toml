@@ -1,0 +1,91 @@
+# Fast (<10s), zero-network pre-commit hooks for selamy-labs/eve-agent-appliance.
+#
+# Mirrors the fast offline checks from .github/workflows/ci.yaml,
+# .github/workflows/actions-cache-24h.yaml, and BUILD.bazel:
+# - CI tool versions: Node 24.18.0 (.nvmrc, package.json), pnpm 11.9.0 (package.json),
+#   Bazel 8.3.1 (.bazelversion, test/consumer/.bazelversion) / Bazelisk 1.26.0.
+# - Heavy/Bazel/container gates (`bazel test //...`, `bazel build //...`,
+#   `//:generator_test` requiring Bazel-managed npm deps, and `test/consumer`
+#   Bazel + OCI load/run) remain in CI.
+#
+# Refs #7, Refs selamy-labs/infrastructure#896
+#:schema https://www.schemastore.org/prek.json
+
+minimum_prek_version = "0.6.0"
+default_install_hook_types = ["pre-commit"]
+default_stages = ["pre-commit"]
+
+[[repos]]
+repo = "builtin"
+hooks = [
+  { id = "trailing-whitespace", args = ["--markdown-linebreak-ext=md"] },
+  { id = "end-of-file-fixer" },
+  { id = "mixed-line-ending", args = ["--fix=lf"] },
+  { id = "fix-byte-order-marker" },
+  { id = "check-merge-conflict" },
+  { id = "check-added-large-files" },
+  { id = "check-case-conflict" },
+  { id = "check-symlinks" },
+  { id = "destroyed-symlinks" },
+  { id = "check-executables-have-shebangs" },
+  { id = "detect-private-key" },
+  { id = "check-yaml" },
+  { id = "check-json" },
+  { id = "check-toml" },
+]
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "python-syntax"
+name = "Python syntax check (in-memory, zero __pycache__)"
+language = "system"
+entry = "python3 -B -c 'import pathlib, sys; [compile(pathlib.Path(p).read_bytes(), p, \"exec\") for p in sys.argv[1:]]'"
+files = "\\.py$"
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "js-syntax"
+name = "JavaScript/ESM syntax check (node --check)"
+language = "system"
+entry = "bash -euo pipefail -c 'for f in \"$@\"; do node --check \"$f\"; done' --"
+files = "\\.(m?js|cjs)$"
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "shell-syntax"
+name = "Shell script syntax check (sh -n / bash -n)"
+language = "system"
+entry = "bash -euo pipefail -c 'for f in \"$@\"; do case \"$(head -n 1 \"$f\")\" in *\"bash\"*) bash -n \"$f\" ;; *) sh -n \"$f\" ;; esac; done' --"
+files = "\\.sh$"
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "reject-dockerfile"
+name = "Reject handwritten Dockerfile (CI: Reject handwritten image authority)"
+language = "system"
+entry = "test ! -e Dockerfile"
+pass_filenames = false
+always_run = true
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "actions-cache-cleanup-test"
+name = "Actions cache cleanup & workflow pin tests (CI: //:actions_cache_cleanup_test)"
+language = "system"
+entry = "node --test test/actions-cache-cleanup.test.mjs"
+files = "^(\\.github/workflows/(ci|actions-cache-24h)\\.yaml|scripts/actions-cache-cleanup\\.mjs|test/actions-cache-cleanup\\.test\\.mjs)$"
+pass_filenames = false
+include_deleted = true
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "digest-evidence-test"
+name = "Digest evidence & OCI layout tests (CI: //:digest_evidence_test)"
+language = "system"
+entry = "node --test test/digest-evidence.test.mjs"
+files = "^(src/(canonical-json|digest-evidence)\\.mjs|test/digest-evidence\\.test\\.mjs)$"
+pass_filenames = false
+include_deleted = true
+stages = ["pre-commit"]
